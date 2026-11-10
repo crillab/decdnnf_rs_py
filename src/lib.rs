@@ -1,15 +1,15 @@
 use anyhow::Context;
 use decdnnf_rs::{
-    Assumptions, D4Reader, DecisionDNNF, DecisionDNNFReader, DirectAccessEngine, Literal,
-    ModelCounter, ModelEnumerator, ModelFinder, ModelSampler, OrderedDirectAccessEngine,
+    semiring, Assumptions, D4Reader, DecisionDNNF, DecisionDNNFReader, DirectAccessEngine, Literal, ModelCounter, ModelEnumerator, ModelFinder, ModelSampler, OrderedDirectAccessEngine, Semiring, SemiringInteger,
 };
-use num_bigint::BigUint;
+use num_bigint::{BigInt, BigUint};
 use pyo3::{
+    exceptions::PyValueError,
     prelude::*,
     types::{PyBool, PyDict, PyList, PyString},
 };
 use rand::Rng;
-use rug::Integer;
+use rug::{Float, Integer};
 use std::{
     fs::File,
     rc::Rc,
@@ -95,16 +95,40 @@ impl PyDecisionDNNF {
         Ok(())
     }
 
-    #[pyo3(signature = (**kwargs))]
-    fn count_models(&self, _py: Python, kwargs: Option<&Bound<'_, PyDict>>) -> PyResult<BigUint> {
+    #[pyo3(signature = (semiring = "counting", dtype = "int", weights = None, **kwargs))]
+    fn count_models<'py>(
+        &self,
+        py: Python<'py>,
+        semiring: &str,
+        dtype: &str,
+        weights: Option<&Bound<'py, PyDict>>,
+        kwargs: Option<&Bound<'py, PyDict>>,
+    ) -> PyResult<Py<PyAny>> {
         let ddnnf = self.ddnnf.lock().unwrap();
-        let mut counter = ModelCounter::new(&ddnnf, false);
-        if let Some(assumptions) = kwargs_to_assumptions(&ddnnf, kwargs)? {
-            counter.set_assumptions(Rc::new(assumptions));
+        match dtype {
+            "int" => {
+                let mut counter = ModelCounter::<SemiringInteger>::new(&ddnnf, false);
+                set_semiring_from_name(&mut counter, semiring)?;
+                set_weights_integer(&mut counter, weights, ddnnf.n_vars())?;
+                if let Some(assumptions) = kwargs_to_assumptions(&ddnnf, kwargs)? {
+                    counter.set_assumptions(Rc::new(assumptions));
+                }
+                Ok(semiring_integer_to_py(py, counter.global_count()))
+            }
+            "float" => {
+                let mut counter = ModelCounter::<Float>::new(&ddnnf, false);
+                set_semiring_from_name(&mut counter, semiring)?;
+                set_weights_float(&mut counter, weights, ddnnf.n_vars())?;
+                if let Some(assumptions) = kwargs_to_assumptions(&ddnnf, kwargs)? {
+                    counter.set_assumptions(Rc::new(assumptions));
+                }
+                let count = counter.global_count().to_f64();
+                Ok(count.into_pyobject(py)?.into_any().unbind())
+            }
+            other => Err(PyValueError::new_err(format!(
+                "unknown dtype: {other:?}; expected \"int\" or \"float\""
+            ))),
         }
-        let count = counter.global_count();
-        let big_uint = BigUint::from_str(count.to_string().as_str()).unwrap();
-        Ok(big_uint)
     }
 
     #[pyo3(signature = (index, callback, **kwargs))]
@@ -143,13 +167,13 @@ impl PyDecisionDNNF {
         kwargs: Option<&Bound<'_, PyDict>>,
     ) -> PyResult<()> {
         let ddnnf = self.ddnnf.lock().unwrap();
-        let mut model_counter = ModelCounter::new(&ddnnf, false);
+        let mut model_counter = ModelCounter::<SemiringInteger>::new(&ddnnf, false);
         if let Some(assumptions) = kwargs_to_assumptions(&ddnnf, kwargs)? {
             model_counter.set_assumptions(Rc::new(assumptions));
         }
         let param_n_samples = Integer::from_str(n_samples.to_str_radix(10).as_str())
             .context("while parsing model index")?;
-        let mut n_samples = model_counter.global_count().clone();
+        let mut n_samples = model_counter.global_count().as_finite_integer();
         if n_samples > param_n_samples {
             n_samples = param_n_samples;
         }
@@ -178,7 +202,7 @@ impl PyDecisionDNNF {
 }
 
 pub(crate) fn direct_access_engine<'a>(
-    model_counter: &'a ModelCounter,
+    model_counter: &'a ModelCounter::<SemiringInteger>,
     lexico: bool,
 ) -> Box<dyn Fn(Integer) -> Vec<Option<Literal>> + 'a> {
     if lexico {
@@ -219,6 +243,82 @@ fn kwargs_to_assumptions(
 
 fn kwargs_is_set(kwargs: Option<&Bound<'_, PyDict>>, flag: &str) -> PyResult<bool> {
     Ok(kwargs_value!(kwargs, flag, PyBool).map(|pyb| pyb.extract::<bool>().unwrap()) == Some(true))
+}
+
+fn semiring_integer_to_py<'py>(py: Python<'py>, value: &SemiringInteger) -> Py<PyAny> {
+    match value {
+        SemiringInteger::MinusInfinity => f64::NEG_INFINITY
+            .into_pyobject(py)
+            .unwrap()
+            .into_any()
+            .unbind(),
+        SemiringInteger::PlusInfinity => f64::INFINITY
+            .into_pyobject(py)
+            .unwrap()
+            .into_any()
+            .unbind(),
+        SemiringInteger::Integer(n) => {
+            let big_int = BigInt::from_str(n.to_string().as_str()).unwrap();
+            big_int.into_pyobject(py).unwrap().into_any().unbind()
+        }
+    }
+}
+
+fn set_semiring_from_name<T: semiring::SemiringItemType>(
+    counter: &mut ModelCounter<T>,
+    name: &str,
+) -> PyResult<()> {
+    let semiring = match name {
+        "counting" => semiring::counting_semiring(),
+        "min-sum" => Semiring::new(semiring::min_monoid(), semiring::sum_monoid()),
+        "max-sum" => Semiring::new(semiring::max_monoid(), semiring::sum_monoid()),
+        "min-product" => Semiring::new(semiring::min_monoid(), semiring::product_monoid()),
+        "max-product" => Semiring::new(semiring::max_monoid(), semiring::product_monoid()),
+        other => {
+            return Err(PyValueError::new_err(format!(
+                "unknown semiring: {other:?}; expected one of \"counting\", \"min-sum\", \"max-sum\", \"min-product\", \"max-product\""
+            )))
+        }
+    };
+    counter.set_semiring(semiring)?;
+    Ok(())
+}
+
+fn set_weights_integer(
+    counter: &mut ModelCounter<SemiringInteger>,
+    weights: Option<&Bound<'_, PyDict>>,
+    n_vars: usize,
+) -> PyResult<()> {
+    let mut w = vec![None; n_vars << 1];
+    if let Some(weights) = weights {
+        for (lit, value) in weights.iter() {
+            let lit: isize = lit.extract()?;
+            let value: BigInt = value.extract()?;
+            let value = Integer::from_str(value.to_str_radix(10).as_str())
+                .context("while parsing a literal weight")?;
+            w[Literal::from(lit).into_usize()] = Some(SemiringInteger::from(value));
+        }
+    }
+    counter.set_weights(w)?;
+    Ok(())
+}
+
+fn set_weights_float(
+    counter: &mut ModelCounter<Float>,
+    weights: Option<&Bound<'_, PyDict>>,
+    n_vars: usize,
+) -> PyResult<()> {
+    let mut w = vec![None; n_vars << 1];
+    if let Some(weights) = weights {
+        for (lit, value) in weights.iter() {
+            let lit: isize = lit.extract()?;
+            let value: f64 = value.extract()?;
+            w[Literal::from(lit).into_usize()] =
+                Some(Float::with_val(semiring::FLOAT_PRECISION, value));
+        }
+    }
+    counter.set_weights(w)?;
+    Ok(())
 }
 
 impl From<DecisionDNNF> for PyDecisionDNNF {
