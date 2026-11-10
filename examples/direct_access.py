@@ -12,6 +12,8 @@ def main(path, index, **kwargs):
 
     :param path: the path to the file containing the Decision-DNNF
     :type path: str
+    :param index: the ndex of the model to output
+    :type path: int
     :param kwargs: see below
 
     :Keyword Arguments:

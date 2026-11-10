@@ -12,6 +12,8 @@ def main(path, n_samples, **kwargs):
 
     :param path: the path to the file containing the Decision-DNNF
     :type path: str
+    :param n_samples: the number of models to sample
+    :type path: int
     :param kwargs: see below
 
     :Keyword Arguments:
