@@ -33,12 +33,27 @@ class PyDecisionDNNF:
             * *assumptions* search for models containing all the literals (as integers) of this list
         """
 
-    def count_models(self, **kwargs: Any) -> int:
+    def count_models(
+        self,
+        semiring: str = "counting",
+        dtype: str = "int",
+        weights: Optional[dict[int, int | float]] = None,
+        **kwargs: Any,
+    ) -> int | float:
         """
-        Count the models of the Decision-DNNF.
+        Count the models of the Decision-DNNF using the given semiring.
 
-        :return: the number of models of the Decision-DNNF
-        :rtype: int
+        :param semiring: the semiring used to evaluate the Decision-DNNF, one of:
+            * ``counting`` (default): counts the models
+            * ``min-sum`` / ``max-sum``: minimum / maximum weight of a model
+            * ``min-product`` / ``max-product``: minimum / maximum product of the weights of a model
+        :type semiring: str
+        :param dtype: the item type used by the semiring, either ``"int"`` or ``"float"``
+        :type dtype: str
+        :param weights: the literal weights, as a dict mapping each literal (as an integer) to its weight
+        :type weights: dict[int, int | float] | None
+        :return: the number of models of the Decision-DNNF (an ``int`` for ``dtype="int"``, a ``float`` for ``dtype="float"``; ``+inf`` / ``-inf`` are returned as float infinities)
+        :rtype: int | float
         :param kwargs: see below
 
         :Keyword Arguments:

@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.2.0] - 2026-12-09
+
+### Added
+
+- Added support for counting over arbitrary semirings in `PyDecisionDNNF.count_models`, with the new `semiring`, `dtype` and `weights` arguments
+- The `semiring` argument accepts `counting` (default), `min-sum`, `max-sum`, `min-product` and `max-product`
+- The `dtype` argument selects the item type used by the semiring, either `int` (default) or `float`
+
+### Changed
+
+- Updated the `decdnnf_rs` dependency to version 3.0.1
+- `PyDecisionDNNF.count_models` now returns an `int` or a `float` depending on `dtype`
+
+### Fixed
+
+- Fixed the documentation of the `direct_access` and `sampling` examples
+
+## [0.1.0] - 2026-03-03
+
+### Added
+
+- Added Python bindings for `decdnnf-rs`
+- Added model counting, with support for assumptions
+- Added model enumeration, with support for assumptions
+- Added compact model enumeration, with support for assumptions
+- Added model sampling, with support for assumptions
+- Added direct access to the models of a Decision-DNNF
+- Added support for the d4 format
