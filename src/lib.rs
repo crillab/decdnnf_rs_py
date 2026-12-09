@@ -1,6 +1,8 @@
 use anyhow::Context;
 use decdnnf_rs::{
-    semiring, Assumptions, D4Reader, DecisionDNNF, DecisionDNNFReader, DirectAccessEngine, Literal, ModelCounter, ModelEnumerator, ModelFinder, ModelSampler, OrderedDirectAccessEngine, Semiring, SemiringInteger,
+    Assumptions, D4Reader, DecisionDNNF, DecisionDNNFReader, DirectAccessEngine, Literal,
+    ModelCounter, ModelEnumerator, ModelFinder, ModelSampler, OrderedDirectAccessEngine, Semiring,
+    SemiringInteger, semiring,
 };
 use num_bigint::{BigInt, BigUint};
 use pyo3::{
@@ -202,7 +204,7 @@ impl PyDecisionDNNF {
 }
 
 pub(crate) fn direct_access_engine<'a>(
-    model_counter: &'a ModelCounter::<SemiringInteger>,
+    model_counter: &'a ModelCounter<SemiringInteger>,
     lexico: bool,
 ) -> Box<dyn Fn(Integer) -> Vec<Option<Literal>> + 'a> {
     if lexico {
@@ -252,11 +254,9 @@ fn semiring_integer_to_py<'py>(py: Python<'py>, value: &SemiringInteger) -> Py<P
             .unwrap()
             .into_any()
             .unbind(),
-        SemiringInteger::PlusInfinity => f64::INFINITY
-            .into_pyobject(py)
-            .unwrap()
-            .into_any()
-            .unbind(),
+        SemiringInteger::PlusInfinity => {
+            f64::INFINITY.into_pyobject(py).unwrap().into_any().unbind()
+        }
         SemiringInteger::Integer(n) => {
             let big_int = BigInt::from_str(n.to_string().as_str()).unwrap();
             big_int.into_pyobject(py).unwrap().into_any().unbind()
@@ -277,7 +277,7 @@ fn set_semiring_from_name<T: semiring::SemiringItemType>(
         other => {
             return Err(PyValueError::new_err(format!(
                 "unknown semiring: {other:?}; expected one of \"counting\", \"min-sum\", \"max-sum\", \"min-product\", \"max-product\""
-            )))
+            )));
         }
     };
     counter.set_semiring(semiring)?;
