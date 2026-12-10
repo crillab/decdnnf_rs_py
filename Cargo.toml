@@ -18,3 +18,8 @@ num-bigint = "0.4.6"
 rand = "0.10.0"
 rug = "1.28.1"
 rustc-hash = "2.1.1"
+
+# Skips GMP/MPFR's `make check` self-tests on Windows/MinGW, where MPFR's tfprintf/tsprintf
+# tests fail due to UCRT vsnprintf semantics. Harmless elsewhere; only a Windows transitive dep.
+[target.'cfg(target_os = "windows")'.dependencies]
+gmp-mpfr-sys = { version = "1.7.1", default-features = false, features = ["c-no-tests", "mpfr", "mpc"] }
