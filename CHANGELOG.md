@@ -7,10 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.1] - 2026-12-10
 
+### Added
+
+- Added Windows (MinGW/ucrt64) build support
+- Documented the Windows build procedure in the README
+
 ### Changed
 
 - Enabled the PyO3 `abi3-py38` feature, so the wheel is compatible with all Python versions >= 3.8
 - Bumped `requires-python` to `>=3.8`
+- Gated the `gmp-mpfr-sys` direct dependency (with the `c-no-tests` feature) behind `cfg(target_os = "windows")`, so GMP/MPFR's `make check` self-tests are skipped on Windows/MinGW
 
 ## [0.2.0] - 2026-12-09
 
