@@ -7,7 +7,7 @@ profile = "release"
 
 [project]
 name = "decdnnf_rs_py"
-version = "0.2.0"
+version = "0.2.1"
 requires-python = ">=3.8"
 classifiers = [
     "Programming Language :: Rust",
